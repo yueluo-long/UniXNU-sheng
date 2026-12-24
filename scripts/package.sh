@@ -16,9 +16,10 @@ Options:
                           GPU SMMU always uses 4 KiB pages (16K/4K hybrid on 16k).
   --gpu-backend <native|m2v>
                           Metal GPU backend (default: native [NativeMetal]).
-  --ram <8gb|12gb|16gb|all>
+  --ram <8gb|12gb|16gb|24gb|all>
                           UEFI RAM memory-map target (default: 8gb; "all" builds
-                          boot-8gb.img, boot-12gb.img and boot-16gb.img).
+                          boot-8gb.img, boot-12gb.img and boot-16gb.img; "24gb" needs the
+                          uefi-sheng 24 GiB memory-map patch applied by the package workflow).
   --uefi <path>           Path to uefi-sheng checkout (forwarded to unixnu).
   --init-data             Create a new installation Data seed if none exists (forwarded).
   --vendor-source <path>  Optional vendor firmware dump directory/image for extract-files.py.
@@ -81,7 +82,7 @@ while [ $# -gt 0 ]; do
       GPU_BACKEND="${1#*=}"; shift
       ;;
     --ram)
-      [ $# -ge 2 ] || { echo "error: --ram requires 8gb, 12gb, 16gb, or all" >&2; exit 2; }
+      [ $# -ge 2 ] || { echo "error: --ram requires 8gb, 12gb, 16gb, 24gb, or all" >&2; exit 2; }
       RAM_RAW="$2"; shift 2
       ;;
     --ram=*)
@@ -189,12 +190,16 @@ case "$RAM_RAW" in
     RAM_LABEL="16gb"
     RAM_TARGETS=(16)
     ;;
+  24|24gb|24GB)
+    RAM_LABEL="24gb"
+    RAM_TARGETS=(24)
+    ;;
   all|ALL)
     RAM_LABEL="all"
     RAM_TARGETS=(8 12 16)
     ;;
   *)
-    echo "error: unsupported --ram '${RAM_RAW}' (expected 8gb, 12gb, 16gb, or all)" >&2
+    echo "error: unsupported --ram '${RAM_RAW}' (expected 8gb, 12gb, 16gb, 24gb, or all)" >&2
     exit 2
     ;;
 esac

@@ -19,9 +19,9 @@ on:
         options: ["16k", "4k"]
         default: "16k"
       ram:
-        description: "UEFI RAM memory-map target (all builds boot-8gb.img, boot-12gb.img and boot-16gb.img)"
+        description: "UEFI RAM memory-map target (all builds boot-8gb.img, boot-12gb.img and boot-16gb.img; 24gb builds boot-24gb.img)"
         type: choice
-        options: ["all", "8gb", "12gb", "16gb"]
+        options: ["all", "8gb", "12gb", "16gb", "24gb"]
         default: "all"
       unixnu_ref:
         description: "UniXNU core ref (empty: match this branch if it exists on UniXNU/UniXNU, else main)"
@@ -141,6 +141,10 @@ jobs:
           ref: f8cd5789f33614fabee0901fbb512b050efbaa58
           path: uefi-sheng
           submodules: false
+      - name: patch uefi-sheng for the 24 GiB memory map
+        if: inputs.ram == '24gb'
+        run: |
+          git -C uefi-sheng apply --verbose "$GITHUB_WORKSPACE/device/patches/uefi-sheng-24gb.patch"
 
       - name: select Xcode
         run: |
