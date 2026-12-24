@@ -1,8 +1,8 @@
 diff --git a/Platforms/Xiaomi/shengPkg/Library/MemoryMapLib/MemoryMapLib.c b/Platforms/Xiaomi/shengPkg/Library/MemoryMapLib/MemoryMapLib.c
-index df7e3b7..b98da7b 100644
+index df7e3b7..beb87fe 100644
 --- a/Platforms/Xiaomi/shengPkg/Library/MemoryMapLib/MemoryMapLib.c
 +++ b/Platforms/Xiaomi/shengPkg/Library/MemoryMapLib/MemoryMapLib.c
-@@ -7,15 +7,25 @@
+@@ -7,15 +7,28 @@
  #include <Library/FdtLib.h>
  #include "ShengMemoryMap.h"
  
@@ -17,13 +17,16 @@ index df7e3b7..b98da7b 100644
  //   12 GiB: bank 1 low ends at 0x8B9D00000, bank 1 high 9 GiB (0x8C0000000..0xB00000000), 0xE7CB0000 Reserv
  //   16 GiB: bank 1 low ends at 0x8B8700000, bank 1 high 13 GiB (0x8C0000000..0xC00000000), 0xE7CB0000 Reserv
 -#if defined(SHENG_16GB_MEMORY_MAP)
-+//   24 GiB: live ABL FDT /memory/reg drives the real extents; only the bank-1-low SEA ceiling is
-+//           extrapolated (0x1600000 per 4 GiB above 8 GiB) and the static fallback stays 16 GiB-safe.
++//   24 GiB: live ABL FDT /memory/reg drives the real extents. Only the bank-1-low SEA ceiling is
++//           extrapolated from the 8/12/16 GiB SKUs (hole grows 0x1600000 per +4 GiB, so 165 MiB
++//           -> 0x8B5B00000). SHENG_BANK1_LOW_SIZE must equal LOW_END - 0x880000000 so the static
++//           NULL-FDT fallback never maps into that hole; the high bank stays 16 GiB-safe (the
++//           fallback under-reports RAM, which is safe, instead of over-reporting it).
 +#if defined(SHENG_24GB_MEMORY_MAP)
 +#ifndef SHENG_BANK1_LOW_END_OVERRIDE
 +#define SHENG_BANK1_LOW_END_OVERRIDE 0x8B5B00000ULL
 +#endif
-+#define SHENG_BANK1_LOW_SIZE     0x38700000ULL
++#define SHENG_BANK1_LOW_SIZE     0x35B00000ULL
 +#define SHENG_BANK1_LOW_END      SHENG_BANK1_LOW_END_OVERRIDE
 +#define SHENG_BANK1_HIGH_SIZE    0x340000000ULL
 +#define SHENG_RESERVE_E7CB_GAP   1
