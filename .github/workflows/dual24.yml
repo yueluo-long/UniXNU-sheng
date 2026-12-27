@@ -12,7 +12,7 @@ concurrency:
 jobs:
   images:
     if: github.ref == 'refs/heads/sheng-v101-dual24' && github.event.repository.private == false
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 340
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
@@ -54,6 +54,8 @@ jobs:
           python-version: '3.14'
       - name: Select Xcode
         run: |
+          uname -m
+          df -h .
           XCODE_DEV=""
           if [ -d "/Applications/Xcode_26.6.app/Contents/Developer" ]; then
             XCODE_DEV="/Applications/Xcode_26.6.app/Contents/Developer"
@@ -72,6 +74,8 @@ jobs:
       - name: Verify release pins and build storage test
         run: |
           set -eu
+          xcrun --sdk iphoneos --show-sdk-version
+          xcrun --sdk macosx --show-sdk-version
           python3 device/dual24/prepare.py
           git -C device/drivers/ShengUfs diff --check
           python3 UniXNU/scripts/dual_sys/test_dual_sys.py
@@ -81,8 +85,8 @@ jobs:
         run: |
           set -eu
           cd "$RUNNER_TEMP"
-          curl --fail --location --retry 4 -o tool.tgz https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-darwin-arm64.tar.gz
-          echo '4df1e454ac5385da12332df159e74c1c834cd59aac80dc084d0dcac3a9ce4876  tool.tgz' | shasum -a 256 -c -
+          curl --fail --location --retry 4 -o tool.tgz https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-darwin-amd64.tar.gz
+          echo '1e85787809b37cd1917f67029f47f47ee9c9940545beb1f60e08ee5feac3fade  tool.tgz' | shasum -a 256 -c -
           tar xzf tool.tgz age/age
           ./age/age -R "$GITHUB_WORKSPACE/device/dual24/recipient.txt" -o smoke.age </dev/null
           umask 077

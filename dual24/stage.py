@@ -29,11 +29,20 @@ for item,f in [('boot.img','boot/boot-24gb.img'),('payload.img','payload/payload
     src=out/f
     assert src.stat().st_size==m['outputs'][item]['bytes'] and sha(src)==m['outputs'][item]['sha256'],item
     copy(src,src.name)
+with (dest/'kernel.macho').open('rb') as f:
+    magic, cpu, sub, kind = struct.unpack('<4I',f.read(16))
+assert magic==0xfeedfacf and cpu==0x100000c and sub & 0xffffff == 2 and kind==12, 'expected ARM64e kernel collection'
+payload_info=json.loads((out/'payload/payload.json').read_bytes())
+assert payload_info['kernel_sha256']==m['outputs']['kernel.macho']['sha256']
+assert payload_info['payload_sha256']==m['outputs']['payload.img']['sha256']
+assert payload_info['kernel_args']==m['kernel_command_line']
+copy(out/'payload/payload.json','payload.json')
 boot=dest/'boot-24gb.img'
 with boot.open('rb') as f: header=f.read(4096)
 assert header[:8]==b'ANDROID!' and struct.unpack_from('<I',header,40)[0]==4 and boot.stat().st_size<=192*1024**2
 assert b'unixnu backup GPT mismatch' in (dest/'kernel.macho').read_bytes(), 'missing dual UFS guard'
 copy(out/'runtime/data.dbr','data.dbr')
+assert payload_info['data_ramdisk_sha256']==sha(dest/'data.dbr')
 with (dest/'data.dbr').open('rb') as f: seed=f.read(32)
 assert struct.unpack_from('<8sIIQ',seed)==(b'DBRDISK1',1,4096,p['data_gib']<<30), 'wrong seed geometry'
 copy(out/'package.manifest.json','package.manifest.json')
