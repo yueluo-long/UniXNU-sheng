@@ -16,5 +16,6 @@
   "ram_gib": 24,
   "data_gib": 665,
   "os_profile": "macos-27.3-26C5035r",
-  "page_bytes": 16384
+  "page_bytes": 16384,
+  "display_fix": "a1622b05998251b495c1bd7f4837340d0676bd72"
 }

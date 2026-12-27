@@ -77,6 +77,7 @@ jobs:
           xcrun --sdk iphoneos --show-sdk-version
           xcrun --sdk macosx --show-sdk-version
           python3 device/dual24/prepare.py
+          python3 device/scripts/check-display-standby-host.py
           git -C device/drivers/ShengUfs diff --check
           python3 UniXNU/scripts/dual_sys/test_dual_sys.py
           cd device

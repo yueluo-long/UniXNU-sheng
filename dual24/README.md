@@ -4,6 +4,10 @@ Experimental downstream build of UniXNU-sheng v1.0.1, macOS 27.3 (26C5035r),
 NativeMetal, 16 KiB CPU and 4 KiB GPU pages. For one 24 GiB / 1 TB layout
 only. No hardware boot or installation is claimed.
 
+This branch backports [the upstream display fix](https://github.com/UniXNU/UniXNU-sheng/commit/a1622b05998251b495c1bd7f4837340d0676bd72)
+and tests for the missing standby readiness symbol required by the v1.0.1
+GopFramebuffer pin. All companion revisions remain those of v1.0.1.
+
 Use only the dedicated workflow. It checks every companion revision, applies
 the firmware, loader, UFS and packaging patches, and tests the real GPT parser
 and write checks with simulated sectors before compiling. Stock workflows do
@@ -39,3 +43,5 @@ root image must be rejected.
 userdata。固件按实测内存区间裁剪，跳过两段高位内存间的孤立区域。
 驱动核对主备分区表、独立分区及写入范围。每次构建都生成新的 Data 种子。
 本地重建根镜像后必须与本次云端生成的完整镜像哈希一致。
+
+保留 v1.0.1 基线和依赖，仅回移了上游 PR #339 的显示待机状态函数修复及测试。
