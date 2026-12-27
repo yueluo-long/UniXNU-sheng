@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: sheng-dual24-${{ github.ref }}
+  group: sheng-dual24-hosttools-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   images:
@@ -102,11 +102,13 @@ jobs:
           with open(os.environ['GITHUB_ENV'],'a') as f:
               f.write('UNIXNU_UNIQUE_CHIP_ID='+seed+'\nUNIXNU_LAB_PASSWORD='+password+'\n')
           PY
-      - name: Install build tools
+      - name: Use hosted LLVM 20 and install the remaining tools
         run: |
-          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup unifdef openssl@3 zstd blacktop/tap/ipsw glslang
-          LLVM_PREFIX=$(brew --prefix llvm)
-          LLD_PREFIX=$(brew --prefix lld)
+          set -euo pipefail
+          bash device/dual24/setup-mac-intel.sh
+          export PATH="$HOME/.cargo/bin:$PATH"
+          LLVM_PREFIX=$(brew --prefix llvm@20)
+          LLD_PREFIX=$(brew --prefix lld@20)
           BISON_PREFIX=$(brew --prefix bison)
           # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
           {
