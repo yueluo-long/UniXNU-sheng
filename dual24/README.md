@@ -8,7 +8,9 @@ This branch backports [the upstream display fix](https://github.com/UniXNU/UniXN
 and tests for the missing standby readiness symbol required by the v1.0.1
 GopFramebuffer pin. All companion revisions remain those of v1.0.1.
 
-Use only the dedicated workflow. It checks every companion revision, applies
+Use only the dedicated workflows. The Intel workflow builds source updates.
+The macos-26 workflow runs on a change to dual24-arm.yml. Both use the same
+source and image configuration. Each checks every companion revision, applies
 the firmware, loader, UFS and packaging patches, and tests the real GPT parser
 and write checks with simulated sectors before compiling. Stock workflows do
 not apply these patches. Do not use the single-system flash instructions.
