@@ -1,0 +1,181 @@
+name: sheng v1.0.1 dual24
+on:
+  push:
+    branches: [sheng-v101-dual24]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: sheng-dual24-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  images:
+    if: github.ref == 'refs/heads/sheng-v101-dual24' && github.event.repository.private == false
+    runs-on: macos-26
+    timeout-minutes: 340
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+      UNIXNU_IPSW_JOBS: 16
+      UNIXNU_DATA_GIB: '665'
+      SHENG_DUAL_BUILD: dual24-patches
+      UNIXNU_PAGE_SIZE: '16384'
+      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: device
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/UniXNU
+          ref: e839161d2405ef2fcb4bea26ba72e6203aabc1bf
+          path: UniXNU
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/NativeMetal
+          ref: 6e484f522ef620d1fa93a58a32f3f27ea054b43e
+          path: NativeMetal
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          repository: UniXNU/uefi-sheng
+          ref: f8cd5789f33614fabee0901fbb512b050efbaa58
+          path: uefi-sheng
+          persist-credentials: false
+          submodules: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: Select Xcode
+        run: |
+          XCODE_DEV=""
+          if [ -d "/Applications/Xcode_26.6.app/Contents/Developer" ]; then
+            XCODE_DEV="/Applications/Xcode_26.6.app/Contents/Developer"
+          else
+            LATEST_26=$(ls -d /Applications/Xcode_26.*.app 2>/dev/null | sort -V | tail -n 1 || true)
+            if [ -n "$LATEST_26" ] && [ -d "$LATEST_26/Contents/Developer" ]; then
+              XCODE_DEV="$LATEST_26/Contents/Developer"
+            elif [ -d "/Applications/Xcode.app/Contents/Developer" ]; then
+              XCODE_DEV="/Applications/Xcode.app/Contents/Developer"
+            fi
+          fi
+          [ -n "$XCODE_DEV" ] || { echo "No usable Xcode installation found under /Applications" >&2; exit 1; }
+          echo "DEVELOPER_DIR=$XCODE_DEV" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$XCODE_DEV" xcodebuild -version
+          DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos --show-sdk-version
+      - name: Verify release pins and build storage test
+        run: |
+          set -eu
+          python3 device/dual24/prepare.py
+          git -C device/drivers/ShengUfs diff --check
+          python3 UniXNU/scripts/dual_sys/test_dual_sys.py
+          cd device
+          scripts/package.sh --os macos-27 --page-size 16k --ram 24gb --gpu-backend native --unixnu ../UniXNU --uefi ../uefi-sheng --dry-run
+      - name: Prepare encrypted delivery
+        run: |
+          set -eu
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 4 -o tool.tgz https://github.com/FiloSottile/age/releases/download/v1.4.0/age-v1.4.0-darwin-arm64.tar.gz
+          echo '4df1e454ac5385da12332df159e74c1c834cd59aac80dc084d0dcac3a9ce4876  tool.tgz' | shasum -a 256 -c -
+          tar xzf tool.tgz age/age
+          ./age/age -R "$GITHUB_WORKSPACE/device/dual24/recipient.txt" -o smoke.age </dev/null
+          umask 077
+          python3 - <<'PY'
+          import os, secrets
+          from pathlib import Path
+          password=secrets.token_hex(16)
+          seed=secrets.token_hex(4)
+          for v in (password,seed):
+              print('::add-mask::'+v)
+          dest=Path(os.environ['RUNNER_TEMP'])/'local-login.txt'
+          dest.write_text('unixnu\n'+password+'\n'+seed+'\n')
+          with open(os.environ['GITHUB_ENV'],'a') as f:
+              f.write('UNIXNU_UNIQUE_CHIP_ID='+seed+'\nUNIXNU_LAB_PASSWORD='+password+'\n')
+          PY
+      - name: Install build tools
+        run: |
+          brew install dtc llvm lld cmake mtools ninja bison pkgconf rustup unifdef openssl@3 zstd blacktop/tap/ipsw glslang
+          LLVM_PREFIX=$(brew --prefix llvm)
+          LLD_PREFIX=$(brew --prefix lld)
+          BISON_PREFIX=$(brew --prefix bison)
+          # Keep Homebrew llvm OFF PATH so Xcode clang compiles XNU/macOS cleanly.
+          {
+            echo "$HOME/.cargo/bin"
+            echo "$BISON_PREFIX/bin"
+          } >> "$GITHUB_PATH"
+          TOOLCHAIN_DIR="$(pwd)/uefi-toolchain"
+          mkdir -p "$TOOLCHAIN_DIR"
+          for name in clang llvm-lib llvm-rc llvm-nm llvm-objcopy; do
+            ln -sf "$LLVM_PREFIX/bin/$name" "$TOOLCHAIN_DIR/$name"
+          done
+          ln -sf "$LLD_PREFIX/bin/lld-link" "$TOOLCHAIN_DIR/lld-link"
+          echo "CLANG_BIN=$TOOLCHAIN_DIR/" >> "$GITHUB_ENV"
+          echo "NATIVE_METAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
+          echo "UNIXNU_NATIVEMETAL_DIR=$(pwd)/NativeMetal" >> "$GITHUB_ENV"
+
+          RUST_CHANNEL="stable"
+          if [ -f "NativeMetal/rust-toolchain.toml" ]; then
+            PARSED=$(python3 - <<'PY'
+          import tomllib
+          from pathlib import Path
+          tc = tomllib.loads(Path('NativeMetal/rust-toolchain.toml').read_text()).get('toolchain', {})
+          print(tc.get('channel', 'stable'))
+          PY
+            )
+            [ -n "$PARSED" ] && RUST_CHANNEL="$PARSED"
+          fi
+          rustup toolchain install "$RUST_CHANNEL" --profile minimal --component rust-src
+          rustup default "$RUST_CHANNEL"
+      - name: Prepare macOS 27.3, fresh Data and verified root policies
+        working-directory: UniXNU
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          UNIXNU_ROOT: ${{ github.workspace }}/UniXNU
+        run: |
+          set -eu
+          ./unixnu defconfig sheng_macos_defconfig -D ../device --os macos-27
+          ./unixnu fetch --os macos-27
+          test ! -e out/sheng/macos-27.3-26C5035r/sheng_macos/runtime/data.dbr
+          python3 ../device/scripts/prepare-macos-install.py
+          df -h .
+      - name: Compile the patched kernel, UEFI, loader and payload
+        working-directory: device
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          scripts/package.sh --os macos-27 --page-size 16k --ram 24gb --gpu-backend native --unixnu ../UniXNU --uefi ../uefi-sheng --init-data
+          df -h .
+      - name: Build dedicated root image
+        working-directory: UniXNU
+        run: |
+          python3 - <<'PY'
+          import subprocess, sys
+          sys.path.insert(0, 'scripts')
+          from unixnu.cli import parser
+          from unixnu.config import Context
+          ctx=Context(parser().parse_args(['build','userdata','-D','../device','--os','macos-27']))
+          objects=[]
+          for w in ctx.board['userdata']['windows']:
+              name=w['name']
+              objects+=['--object',f'{name}.vroot={ctx.tree}/build/verified-root-{name}/hashes.bin']
+          subprocess.run(['./unixnu','build','userdata','-D','../device','--os','macos-27',*objects],check=True)
+          PY
+      - name: Check all images and encrypt for the local recipient
+        run: |
+          set -euo pipefail
+          python3 device/dual24/stage.py
+          COPYFILE_DISABLE=1 tar -C sealed-input -czf - . | "$RUNNER_TEMP/age/age" -R device/dual24/recipient.txt -o dual24.tar.gz.age
+          shasum -a 256 dual24.tar.gz.age
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dual24-sealed-${{ github.run_id }}
+          path: dual24.tar.gz.age
+          compression-level: 0
+          retention-days: 1
+          if-no-files-found: error

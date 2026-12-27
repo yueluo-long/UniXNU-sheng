@@ -14,8 +14,10 @@
 
 
 ["userdata"]
-"first_lba" = 3094592
-"last_lba" = 64007162
+# The core calls the geometry field "userdata". It describes unixnu only
+# in this build. Never target Android userdata or a whole disk.
+"first_lba" = 70203648
+"last_lba" = 249357055
 "lba_bytes" = 4096
 
 
@@ -371,9 +373,9 @@ ramdisk_max_bytes = 199229440
 # The macOS seed keeps the Data template's owners, so it is made as root (runtime.py prints the command).
 "data_seed_tool" = "scripts/make-macos-data-seed.py"
 "skip_setup" = true
-# The persistent Data store sits below the 1 GiB log reserve at the end of userdata and must clear the root image
-# (16.4 GiB with OS, SystemOS, App and their .vroot tables). 215 GiB overlapped it by 36 MiB; 210 GiB leaves 5 GiB.
-"data_gib" = 210
+# 665 GiB Data, a 1 GiB reserve for logs, plus the bitmap and root image.
+# DualStorage.h checks all offsets against the live GPT before use.
+"data_gib" = 665
 # The owner apfs_boot_util for the read-only root container (launchd mount-phase-1/2), with apfs-boot-shim=1.
 "boot_shims" = true
 # Mode B Stock Dolby DAP + CS35L43 HALO DSP audio server plug-in in /Library/Audio/Plug-Ins/HAL (Library/ files of addon).

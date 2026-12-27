@@ -1,0 +1,20 @@
+{
+  "version": "v1.0.1",
+  "base": "9214e84fac52828652912210aa9cd185063a399b",
+  "commits": {
+    "UniXNU": "e839161d2405ef2fcb4bea26ba72e6203aabc1bf",
+    "NativeMetal": "6e484f522ef620d1fa93a58a32f3f27ea054b43e",
+    "uefi-sheng": "f8cd5789f33614fabee0901fbb512b050efbaa58",
+    "device/drivers/ShengUfs": "d9cdb02ce0f9a601224612cbbc791dc71c101801",
+    "UniXNU/drivers/DarwinBoot": "e27fa7b0708023282b7bc9850e2b913efe96b51c",
+    "UniXNU/drivers/RamBlock": "847e7207056bd9d2b93543b43cc272fdf6ebf57d"
+  },
+  "partition": "unixnu",
+  "first_lba": 70203648,
+  "last_lba": 249357055,
+  "lba_bytes": 4096,
+  "ram_gib": 24,
+  "data_gib": 665,
+  "os_profile": "macos-27.3-26C5035r",
+  "page_bytes": 16384
+}

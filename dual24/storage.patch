@@ -1,0 +1,348 @@
+diff --git a/DualStorage.h b/DualStorage.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..57081139756bd3317386fbc8daf86e4c35ca6a90
+--- /dev/null
++++ b/DualStorage.h
+@@ -0,0 +1,33 @@
++// SPDX-License-Identifier: BSD-2-Clause-Patent
++#pragma once
++// sheng 1 TB, 4 KiB sectors. Endpoints are inclusive. No Android fallback.
++namespace ShengDual {
++constexpr uint64_t androidFirst = 3094592;
++constexpr uint64_t first = 70203648;
++constexpr uint64_t last = 249357055;
++constexpr uint64_t backupLba = 249357311;
++constexpr uint64_t blocksPerGiB = 1ULL << 18;
++constexpr uint64_t seedPages = 665 * blocksPerGiB;
++constexpr uint64_t storeBlocks = 1 + (seedPages + 32767) / 32768 + seedPages;
++constexpr uint64_t storeFirst = last + 1 - blocksPerGiB - storeBlocks;
++constexpr uint64_t logBlocks = (32 + 256) * 256ULL;
++constexpr uint64_t logFirst = last + 1 - logBlocks;
++constexpr uint64_t maxImage = (storeFirst - first - 1024) * 4096ULL;
++static_assert(first >= androidFirst + 256 * blocksPerGiB, "Android capacity");
++static_assert(storeFirst > first + 1024 && storeFirst + storeBlocks <= logFirst, "overlap");
++static_assert(last < backupLba - 4 && backupLba <= 0xffffffffULL, "UFS address");
++inline bool within(uint64_t lba, uint64_t count, uint64_t start, uint64_t size) {
++  return count && lba >= start && lba - start < size && count <= size - (lba - start);
++}
++inline bool writable(uint64_t lba, uint64_t count) {
++  return within(lba, count, storeFirst, storeBlocks) || within(lba, count, logFirst, logBlocks);
++}
++inline bool name(const uint8_t *entry, const char *expected) {
++  for (unsigned i = 0; i < 36; ++i) {
++    const uint8_t c = static_cast<uint8_t>(*expected);
++    if (entry[56 + i * 2] != c || entry[57 + i * 2]) return false;
++    if (c) ++expected;
++  }
++  return !*expected;
++}
++}
+diff --git a/NativeUfs.cpp b/NativeUfs.cpp
+index f35f6a7b4807780734a3d1ca1972067c58a47c8c..192f181c5cb8f2b5b750b24df03238e48efeae59 100644
+--- a/NativeUfs.cpp
++++ b/NativeUfs.cpp
+@@ -1898,7 +1898,7 @@ static uint32_t be32w (const uint8_t *at)
+ 
+ // ---- Persistent Data store window (data-persist) ----------------------------------------------------------
+ // The only part of this driver that ever writes. The consumer (NativeRamBlock's overlay) asks for a window of the given
+-// size at the END of the userdata partition. Mode 1 (boot argument data-persist=1) only reads: it proves the window and
++// size at the END of the unixnu partition. Mode 1 (boot argument data-persist=1) only reads: it proves the window and
+ // lets the consumer inspect its header. Mode 2 additionally opens the write window. A window is refused unless it lies inside
+ // the partition, clear of the flashed root image plus a 4 MiB guard, and is at most a quarter of the partition.
+ namespace {
+@@ -1909,13 +1909,13 @@ struct StoreGeometry {
+ };
+ StoreGeometry gStoreGeometry;
+ uint64_t gStoreRegionFirst, gStoreRegionBlocks;
+-// The diagnostic log (log=1): always the last 32 MiB of userdata, so the Data store's place does not depend on logging.
++// The diagnostic log (log=1): always the last 32 MiB of unixnu, so the Data store's place does not depend on logging.
+ constexpr uint64_t kLogReserveBlocks = 8192;
+ // The log's export region: the 256 MiB just below the log window (the render server's pipeline caches, kits/sheng BootLog.c). It is
+ // part of the log's write window, so the store ends below both.
+ constexpr uint64_t kExportBlocks = 65536;
+ uint64_t gLogRegionFirst, gLogRegionBlocks;
+-// The reserve at the end of userdata that the Data store stays clear of: the log and its export region sit inside it (log=1), the rest
++// The reserve at the end of unixnu that the Data store stays clear of: the log and its export region sit inside it (log=1), the rest
+ // is unused. log-reserve=<MiB>, default 1024; 0 gives all the room to Data and is only accepted with the log off. The store's place
+ // depends on it, so an image keeps one value for its whole life (a different value moves the store: the old one is read as blank).
+ constexpr uint32_t kDefaultReserveMiB = 1024;
+@@ -1956,7 +1956,8 @@ extern "C" int native_ufs_store_open (uint64_t blocks, uint64_t *firstLba, const
+     uint64_t partition = gStoreGeometry.last - gStoreGeometry.first + 1;
+     uint64_t imageBlocks = (gStoreGeometry.imageBytes + 4095) / 4096;
+     const uint64_t reserve = reserveBlocks ();
+-    if (!blocks || reserve >= partition || blocks > partition - reserve) reason = "size";
++    if (blocks != ShengDual::storeBlocks || reserve != ShengDual::blocksPerGiB ||
++        reserve >= partition || blocks > partition - reserve) reason = "unixnu size";
+     else if (partition - blocks - reserve < imageBlocks + 1024) reason = "overlaps the root image";
+     else {
+       // The reserve at the end of the partition belongs to the diagnostic log (its last 32 MiB, with the export region below them);
+@@ -2313,7 +2314,7 @@ extern "C" int native_ufs_extra_fault (uint32_t *out)
+ }
+ 
+ // ---- Diagnostic log window (log=1) --------------------------------------------------------------------------
+-// The board's log writer (kits/sheng BootLog.c) gets the last kLogReserveBlocks of userdata and the kExportBlocks below them, refused
++// The board's log writer (kits/sheng BootLog.c) gets the last kLogReserveBlocks of unixnu and the kExportBlocks below them, refused
+ // unless the partition holds them clear of the flashed root image plus a 4 MiB guard. Off without the boot argument.
+ static unsigned logMode (void)
+ {
+@@ -2519,7 +2520,7 @@ public:
+   char *getVendorString () override { return const_cast<char *> ("Native"); }
+   char *getProductString () override { return label; }
+   char *getRevisionString () override { return const_cast<char *> ("1.0"); }
+-  char *getAdditionalDeviceInfoString () override { return const_cast<char *> ("UFS LUN 0 userdata window, read-only"); }
++  char *getAdditionalDeviceInfoString () override { return const_cast<char *> ("UFS LUN 0 unixnu window, read-only"); }
+   IOReturn reportBlockSize (UInt64 *value) override { *value = 512; return kIOReturnSuccess; }
+   IOReturn reportEjectability (bool *value) override { *value = false; return kIOReturnSuccess; }
+   IOReturn reportMaxValidBlock (UInt64 *value) override { *value = bytes / 512 - 1; return kIOReturnSuccess; }
+@@ -3422,7 +3423,7 @@ bool NativeUfs::start (IOService *provider)
+     adoptAndRead (probe);
+   }
+   if (probe == 10) {
+-    // Read-only check before anything is flashed: LUN 0 GPT -> "userdata" -> its first block.
++    // Read-only check before anything is flashed: LUN 0 GPT -> "unixnu" -> its first block.
+     const char *why = "";
+     if (!hostBringUp (&why)) {
+       panic ("NATIVE_UFS root check: bring-up failed: %s", why);
+@@ -3432,7 +3433,7 @@ bool NativeUfs::start (IOService *provider)
+       panic ("NATIVE_UFS root check: %s", why);
+     }
+     panic ("NATIVE_UFS root check\n"
+-           "userdata first=%llx last=%llx\n"
++           "unixnu first=%llx last=%llx\n"
+            "block0 magic %08x %08x ext4magic=%04x ext4blocks=%u\n"
+            "manifest status=%u windows=%u",
+            layout->userdataFirst, layout->userdataLast, layout->magic0, layout->magic1,
+@@ -3460,7 +3461,7 @@ bool NativeUfs::start (IOService *provider)
+       }
+     }
+     panic ("NATIVE_UFS root windows\n"
+-           "userdata first=%llx last=%llx manifest status=%u windows=%u\n"
++           "unixnu first=%llx last=%llx manifest status=%u windows=%u\n"
+            "w0 %s off=%llx size=%llx gpt=%08x %08x read=%u\n"
+            "w1 %s off=%llx size=%llx gpt=%08x %08x read=%u\n"
+            "w0 sha %08x %08x %08x %08x\n"
+@@ -3532,13 +3533,11 @@ bool NativeUfs::startRoot (IOService *provider)
+   native_ufs_root_step = 3;
+   if (layout->manifestStatus != 0) {
+     rootDiagnosticFailure ("root manifest rejected");
+-    IOLog ("NativeUfs: no valid root manifest in userdata (status %u, magic %08x %08x)\n",
++    IOLog ("NativeUfs: no valid root manifest in unixnu (status %u, magic %08x %08x)\n",
+            layout->manifestStatus, layout->magic0, layout->magic1);
+     IOFree (layout, sizeof (RootLayout));
+     return false;
+   }
+-  gStoreGeometry = { true, layout->userdataFirst, layout->userdataLast, layout->imageBytes, layout->gptEntriesLba,
+-                     layout->gptHeaderCrc, layout->gptEntriesCrc, layout->gptEntryCount };
+   gRootObjects = layout->objects;
+   for (unsigned i = 0; i < layout->objects; ++i) gRootObject[i] = layout->object[i];
+   gRootObjectBase = layout->userdataFirst * 4096ULL;
+@@ -3554,6 +3553,8 @@ bool NativeUfs::startRoot (IOService *provider)
+     IOFree (layout, sizeof (RootLayout));
+     return false;
+   }
++  gStoreGeometry = { true, layout->userdataFirst, layout->userdataLast, layout->imageBytes, layout->gptEntriesLba,
++                     layout->gptHeaderCrc, layout->gptEntriesCrc, layout->gptEntryCount };
+   // Prepare all windows or publish none. Diagnostics never decide policy.
+   gPending = 0;
+   gPendingProvider = this;
+diff --git a/README.md b/README.md
+index e491462bb25a952028debf1e75e60694b42d2a8f..5c71de129574bc309551c670f383dde89fc76dec 100644
+--- a/README.md
++++ b/README.md
+@@ -5,3 +5,8 @@ Qualcomm SM8550 UFS transport and persistent APFS/root storage driver for UniXNU
+ - Supports 16 KiB CPU + 4 KiB SMMU hybrid operation, Stage-1 WB-IS coherent DMA, Auto-Hibern8, pipelined multi-slot `readv`, runtime-only UFS WriteBooster flag enablement, non-quarantining QSEE RPMB pass-through (`native_ufs_rpmb_transfer`), 96 MiB coherent WCN7850 Wi-Fi DMA, and 16x64 MiB DPU SMMU slots with per-range `TLBIVA`.
+ 
+ Build and interface details: [documentation](https://unixnu.com/drivers/sheng-ufs). Component sources and dependencies: [catalog](https://unixnu.com/reference/components).
++
++This branch pins an experimental unixnu-only dual-boot layout for sheng.
++The primary and backup GPT must agree. Data and log writes are restricted to
++fixed, disjoint windows in the dedicated partition. The original userdata-only
++fixtures apply to the upstream driver. Use the board's dual24 tests here.
+diff --git a/RootCommands.h b/RootCommands.h
+index a415899a37a4246fbe8a4d3b8ecbc5e9f102e29b..c4a065e874bdf8202784c03b19b223d265427347 100644
+--- a/RootCommands.h
++++ b/RootCommands.h
+@@ -647,13 +647,15 @@ static IOReturn hostReadRuns (uint8_t lun, const UfsReadRun *runs, unsigned coun
+ 
+ // ---- Persistent store and log windows ------------------------------------------------------------------------------
+ // The only place this driver writes. At most two windows of 4096-byte LBAs on LUN 0 (the Data store and the diagnostic log),
+-// each opened once by its integration after it has proved that the window lies inside the userdata partition and clear of the
++// each opened once by its integration after it has proved that the window lies inside the unixnu partition and clear of the
+ // root image; every write is checked against them again here, so nothing outside them can be written even if a caller is wrong.
++#include "DualStorage.h"
+ static bool gStoreOpen = false, gLogOpen = false;
+ static uint64_t gStoreFirst = 0, gStoreBlocks = 0, gLogFirst = 0, gLogBlocks = 0;
+ 
+ static bool hostLogOpen (uint64_t first, uint64_t blocks)
+ {
++  if (first != ShengDual::logFirst || blocks != ShengDual::logBlocks) return false;
+   if (gLogOpen || !blocks || first > 0xffffffffULL || blocks > 0xffffffffULL - first) return false;
+   if (gStoreOpen && first < gStoreFirst + gStoreBlocks && gStoreFirst < first + blocks) return false;
+   gLogFirst = first;
+@@ -664,12 +666,14 @@ static bool hostLogOpen (uint64_t first, uint64_t blocks)
+ 
+ static bool hostInWindow (uint64_t lba, uint32_t blocks)
+ {
++  if (!ShengDual::writable (lba, blocks)) return false;
+   if (gStoreOpen && lba >= gStoreFirst && lba - gStoreFirst < gStoreBlocks && blocks <= gStoreBlocks - (lba - gStoreFirst)) return true;
+   return gLogOpen && lba >= gLogFirst && lba - gLogFirst < gLogBlocks && blocks <= gLogBlocks - (lba - gLogFirst);
+ }
+ 
+ static bool hostStoreOpen (uint64_t first, uint64_t blocks)
+ {
++  if (first != ShengDual::storeFirst || blocks != ShengDual::storeBlocks) return false;
+   if (gStoreOpen || !blocks || first > 0xffffffffULL || blocks > 0xffffffffULL - first) return false;
+   if (gLogOpen && first < gLogFirst + gLogBlocks && gLogFirst < first + blocks) return false;
+   gStoreFirst = first;
+diff --git a/RootLayout.h b/RootLayout.h
+index 82851d629597231f6f6bedfe76f8be6c8b97c104..5b171f23ee03010dcdba77b64fa94c8ae30a8021 100644
+--- a/RootLayout.h
++++ b/RootLayout.h
+@@ -1,10 +1,11 @@
+ // SPDX-License-Identifier: BSD-2-Clause-Patent
+ #pragma once
++#include "DualStorage.h"
+ // Shared production parser. Requires hostRead4k, SHA256, diagnostics and C memory primitives.
+ // ---- LUN 0 GPT and the root-image manifest -------------------------------------------------
+ struct RootWindow {
+   char name[32];
+-  uint64_t offset;   // bytes from the start of the userdata partition
++  uint64_t offset;   // bytes from the start of the unixnu partition
+   uint64_t size;     // bytes
+   uint8_t sha256[32];
+ };
+@@ -56,8 +57,7 @@ static bool rootEntryUsed (const uint8_t *entry)
+   return used != 0;
+ }
+ 
+-// Find the partition named "userdata" in LUN 0's primary GPT (4096-byte sectors), then read the
+-// manifest at its first block. Read-only. Returns false only if the GPT itself is unusable.
++// Require the dual-boot LUN 0 layout and matching backup GPT before reading unixnu.
+ static bool findRootLayout (RootLayout *layout, const char **why)
+ {
+   gRootDiagnostic.stage = "GPT header";
+@@ -96,6 +96,13 @@ static bool findRootLayout (RootLayout *layout, const char **why)
+     *why = "GPT usable range";
+     return false;
+   }
++  if (entriesLba != 2 || count != 32 || first != 6 || last != ShengDual::backupLba - 5 ||
++      backup != ShengDual::backupLba || headerBytes != 92) {
++    *why = "unixnu GPT geometry";
++    return false;
++  }
++  uint8_t diskId[16];
++  memcpy (diskId, gScratch + 56, sizeof (diskId));
+   gRootDiagnostic.stage = "GPT entries";
+   if (hostRead4k (0, entriesLba, blocks, gScratch) != kIOReturnSuccess) {
+     *why = "GPT entries read";
+@@ -105,8 +112,9 @@ static bool findRootLayout (RootLayout *layout, const char **why)
+     *why = "GPT entries CRC";
+     return false;
+   }
+-  static const char wanted[] = "userdata";
+-  bool found = false;
++  // Linux filesystem data, 0fc63daf-8483-4772-8e79-3d69d8477de4 in GPT byte order.
++  static const uint8_t dataType[16] = {0xaf,0x3d,0xc6,0x0f,0x83,0x84,0x72,0x47,0x8e,0x79,0x3d,0x69,0xd8,0x47,0x7d,0xe4};
++  bool found = false, android = false;
+   for (uint32_t index = 0; index < count; index++) {
+     const uint8_t *entry = gScratch + index * 128;
+     if (!rootEntryUsed (entry)) continue;
+@@ -115,32 +123,57 @@ static bool findRootLayout (RootLayout *layout, const char **why)
+       *why = "GPT partition bounds";
+       return false;
+     }
++    if (!rootEntryUsed (entry + 16)) {
++      *why = "empty partition GUID";
++      return false;
++    }
+     for (uint32_t prior = 0; prior < index; ++prior) {
+       const uint8_t *other = gScratch + prior * 128;
++      if (rootEntryUsed (other) && memcmp (entry + 16, other + 16, 16) == 0) {
++        *why = "duplicate partition GUID";
++        return false;
++      }
+       if (rootEntryUsed (other) && entryFirst <= le64 (other + 40) && le64 (other + 32) <= entryLast) {
+         *why = "GPT partition overlap";
+         return false;
+       }
+     }
+-    bool match = true;
+-    for (unsigned c = 0; c < sizeof (wanted); c++) {
+-      if (entry[56 + 2 * c] != static_cast<uint8_t> (wanted[c]) || entry[57 + 2 * c] != 0) {
+-        match = false;
+-        break;
++    if (ShengDual::name (entry, "userdata")) {
++      if (android || entryFirst != ShengDual::androidFirst || entryLast + 1 != ShengDual::first) {
++        *why = "unexpected Android partition";
++        return false;
+       }
++      android = true;
+     }
+-    if (match) {
+-      if (found) {
+-        *why = "duplicate userdata partition";
++    if (ShengDual::name (entry, "unixnu")) {
++      if (found || entryFirst != ShengDual::first || entryLast != ShengDual::last ||
++          le64 (entry + 48) != 0 || memcmp (entry, dataType, 16) != 0) {
++        *why = "unexpected unixnu partition";
+         return false;
+       }
+-      layout->userdataFirst = le64 (entry + 32);
+-      layout->userdataLast = le64 (entry + 40);
++      layout->userdataFirst = entryFirst;
++      layout->userdataLast = entryLast;
+       found = true;
+     }
+   }
+-  if (!found || layout->userdataLast < layout->userdataFirst) {
+-    *why = "no userdata partition";
++  if (!found || !android) {
++    *why = "missing unixnu dual-boot layout";
++    return false;
++  }
++  // This board reserves 4 sectors for each table, but declares 32 entries (one sector).
++  gRootDiagnostic.stage = "backup GPT";
++  if (hostRead4k (0, backup, 1, gScratch) != kIOReturnSuccess ||
++      memcmp (gScratch, "EFI PART", 8) || le32 (gScratch + 8) != 0x10000 ||
++      le32 (gScratch + 12) != 92 || le32 (gScratch + 20) ||
++      rootCrc32 (gScratch, 92, true) != le32 (gScratch + 16) ||
++      le64 (gScratch + 24) != backup || le64 (gScratch + 32) != 1 ||
++      le64 (gScratch + 40) != first || le64 (gScratch + 48) != last ||
++      memcmp (gScratch + 56, diskId, 16) || le64 (gScratch + 72) != backup - 4 ||
++      le32 (gScratch + 80) != count || le32 (gScratch + 84) != 128 ||
++      le32 (gScratch + 88) != entriesCrc ||
++      hostRead4k (0, backup - 4, 1, gScratch) != kIOReturnSuccess ||
++      rootCrc32 (gScratch, count * 128) != entriesCrc) {
++    *why = "unixnu backup GPT mismatch";
+     return false;
+   }
+   gRootDiagnostic.first = layout->userdataFirst;
+@@ -148,7 +181,7 @@ static bool findRootLayout (RootLayout *layout, const char **why)
+   gRootDiagnostic.stage = "root manifest";
+   // First block of the partition: manifest if the root image was flashed, ext4 otherwise.
+   if (hostRead4k (0, layout->userdataFirst, 1, gScratch) != kIOReturnSuccess) {
+-    *why = "userdata first block read";
++    *why = "unixnu first block read";
+     return false;
+   }
+   layout->magic0 = le32 (gScratch);
+@@ -223,6 +256,19 @@ static bool findRootLayout (RootLayout *layout, const char **why)
+       }
+     }
+   }
++  if (layout->manifestStatus == 0) {
++    static const char *const names[] = {"OS", "SystemOS", "App"};
++    static const char *const tables[] = {"OS.vroot", "SystemOS.vroot", "App.vroot"};
++    bool ok = layout->windows == 3 && layout->objects == 3 && layout->imageBytes <= ShengDual::maxImage;
++    for (unsigned i = 0; i < 3 && ok; ++i) {
++      ok = !strcmp (layout->window[i].name, names[i]) && !strcmp (layout->object[i].name, tables[i]);
++    }
++    if (!ok) {
++      layout->manifestStatus = 8;
++      layout->windows = layout->objects = 0;
++      layout->imageBytes = 0;
++    }
++  }
+   gRootDiagnostic.magic0 = layout->magic0;
+   gRootDiagnostic.magic1 = layout->magic1;
+   gRootDiagnostic.manifest = layout->manifestStatus;

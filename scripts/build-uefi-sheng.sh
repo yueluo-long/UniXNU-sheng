@@ -49,8 +49,8 @@ for PATCH in "$UEFI_DIR/Resources/MuPatches/Gic-Spurious.patch"; do
 done
 SHENG_RAM_GB=${SHENG_RAM_GB:-8}
 case "$SHENG_RAM_GB" in
-  8|12|16) ;;
-  *) echo "error: SHENG_RAM_GB must be 8, 12, or 16 (got '$SHENG_RAM_GB')" >&2; exit 2 ;;
+  8|12|16|24) ;;
+  *) echo "error: SHENG_RAM_GB must be 8, 12, 16, or 24 (got '$SHENG_RAM_GB')" >&2; exit 2 ;;
 esac
 cd "$WORKSPACE"
 rm -rf "Build/shengPkg/${TARGET:-DEBUG}_CLANGPDB/AARCH64/shengPkg/Library/MemoryMapLib"

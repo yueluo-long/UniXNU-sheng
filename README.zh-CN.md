@@ -1,3 +1,5 @@
+> **本分支仅适用于指定布局的 24 GiB 扩容设备。** 下方单系统安装命令会破坏双系统，禁止写入安卓 userdata。请查看[专用版本说明](dual24/README.md)。原版构建工作流未应用本分支补丁。
+
 # UniXNU sheng
 
 [English](README.md)

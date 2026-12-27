@@ -1,0 +1,143 @@
+diff --git a/DarwinBootPkg/Driver/DarwinBoot.c b/DarwinBootPkg/Driver/DarwinBoot.c
+index 7cee41fb439d14a3fcd8bfacfd1725aab8d0d812..445e3c21fb77c23c2282a3aa9335fe8f2f8021b2 100644
+--- a/DarwinBootPkg/Driver/DarwinBoot.c
++++ b/DarwinBootPkg/Driver/DarwinBoot.c
+@@ -1188,13 +1188,13 @@ Boot (
+                     AutoStride,
+                     BLOCK_SIZE,
+                     0x10000000ULL,
+-                    0x400000000ULL,
++                    DARWIN_DYNAMIC_WINDOW_MAX,
+                     ConfigWindowSize,
+                     &HighMin,
+                     &HighMax,
+                     &HighUsable
+                     );
+-        if (DarwinWindowSizeValid (DynSize) && (Kernel.Base <= MAX_UINT64 - DynSize)) {
++        if (DarwinDynamicWindowSizeValid (DynSize) && (Kernel.Base <= MAX_UINT64 - DynSize)) {
+           WindowSize = DynSize;
+           Print (L"DARWINBOOT: window auto 0x%lx (config 0x%lx, high 0x%lx..0x%lx usable 0x%lx)\n",
+                  (UINT64)WindowSize, (UINT64)ConfigWindowSize, (UINT64)HighMin, (UINT64)HighMax, (UINT64)HighUsable);
+diff --git a/DarwinBootPkg/Driver/MemoryWindow.h b/DarwinBootPkg/Driver/MemoryWindow.h
+index 160d7fd2b77a52a2e1324d9bec0241f9c1e657e7..bb1b38a2271ffc8ebad8062b6d353032bda540ca 100644
+--- a/DarwinBootPkg/Driver/MemoryWindow.h
++++ b/DarwinBootPkg/Driver/MemoryWindow.h
+@@ -436,7 +436,7 @@ DarwinOutsideRanges (
+ 
+ // Dynamic window sizing for high DRAM banks (>= 4 GiB) when the kernel supports excluded ranges.
+ // Scans usable descriptors (conventional + loader memory) at or above 4 GiB, aligns the bounding
+-// span outward to Block (2 MiB), clamps to MaxWindow (16 GiB), and returns the resulting size
++// span outward to Block, clamps to the board-specific MaxWindow, and returns the resulting size
+ // when the high bank holds at least 1 GiB of usable memory; otherwise returns FallbackSize.
+ STATIC
+ UINT64
+diff --git a/DarwinBootPkg/Driver/WindowSize.h b/DarwinBootPkg/Driver/WindowSize.h
+index 7e722e333f83acf1e9c2ebcc0648f2dea81c718c..75c1aa5c3ebfc8aebf90c09b55a8a556e70c6a93 100644
+--- a/DarwinBootPkg/Driver/WindowSize.h
++++ b/DarwinBootPkg/Driver/WindowSize.h
+@@ -1,6 +1,17 @@
+ // SPDX-License-Identifier: BSD-2-Clause-Patent
+ #ifndef DARWINBOOT_WINDOW_SIZE_H
+ #define DARWINBOOT_WINDOW_SIZE_H
++// Boards with larger high banks opt in at firmware build time. The ADT
++// fallback size keeps its original 16 GiB parser limit.
++#ifndef DARWIN_DYNAMIC_WINDOW_MAX
++#define DARWIN_DYNAMIC_WINDOW_MAX 0x400000000ULL
++#endif
++#if DARWIN_DYNAMIC_WINDOW_MAX < 0x10000000ULL || (DARWIN_DYNAMIC_WINDOW_MAX & 0x1fffffULL)
++#error "Invalid dynamic memory window bound"
++#endif
++static inline int DarwinDynamicWindowSizeValid(unsigned long long size) {
++  return size >= 0x10000000ULL && size <= DARWIN_DYNAMIC_WINDOW_MAX && !(size & 0x1fffffULL);
++}
+ // Allocation still requires one real conventional-memory run. This is a
+ // parser bound, never a declaration of available RAM or an allocation fallback.
+ static inline int DarwinWindowSizeValid(unsigned long long size) {
+diff --git a/README.md b/README.md
+index 29f2a0d8404f34d8fb865abdac792ef4b0b7f391..8341b6fa3cbe6a5499570df07a409067a39c0975 100644
+--- a/README.md
++++ b/README.md
+@@ -3,6 +3,6 @@
+ UEFI XNU loader with packed RAM disk, trustcache, and multi-bank memory window handoff.
+ 
+ - Boots `arm64` and `arm64e` `MH_EXECUTE` XNU kernels in both 16 KiB and 4 KiB CPU page modes with 16 KiB-aligned ADT, ramdisk, trustcache, and boot-args layout.
+-- Supports dynamic high-bank memory windows up to 16 GiB, `/chosen/darwinboot-memory-floor`, relocated HOB recovery, and outside-window memory adoption.
++- Supports dynamic high-bank memory windows, `/chosen/darwinboot-memory-floor`, relocated HOB recovery, and outside-window memory adoption. The dynamic limit defaults to 16 GiB. Boards can set `DARWIN_DYNAMIC_WINDOW_MAX` at build time. The ADT size parser retains its 16 GiB limit.
+ 
+ Build and interface details: [documentation](https://unixnu.com/drivers/darwin-boot). Component sources and dependencies: [catalog](https://unixnu.com/reference/components).
+diff --git a/Test/test-memory-outside.py b/Test/test-memory-outside.py
+index 8e434fe42ae1d77be7426995192d62016d4ce258..fb26a9005277efb352563bf9b4d598427f24787a 100644
+--- a/Test/test-memory-outside.py
++++ b/Test/test-memory-outside.py
+@@ -83,10 +83,10 @@ size_t outside_bs(const void *map, size_t size, size_t stride, UINT64 base, UINT
+ }
+ UINT64 unused_start(const void *m, size_t s, size_t t) { UINT64 u; return DarwinWindowStart(m, s, t, 0x200000, 0, 1, 1, 0, MAX_UINT64, 0, &u) + DarwinWindowUsable(m, s, t, 0, 0) + DARWIN_WINDOW_RESERVE(0); }
+ size_t unused_exclusions(const void *m, size_t s, size_t t, UINT8 *table, UINT64 *e) { return DarwinWindowExclusions(m, s, t, 0, 0, table, 0, e); }
+-UINT64 dyn_window(const void *map, size_t size, size_t stride, UINT64 fallback,
++UINT64 dyn_window(const void *map, size_t size, size_t stride, UINT64 fallback, UINT64 block, UINT64 cap,
+                   UINT64 *out_min, UINT64 *out_max, UINT64 *out_usable) {
+-  return DarwinDynamicHighWindowSize(map, size, stride, 0x200000ULL,
+-                                     0x10000000ULL, 0x400000000ULL, fallback,
++  return DarwinDynamicHighWindowSize(map, size, stride, block,
++                                     0x10000000ULL, cap, fallback,
+                                      out_min, out_max, out_usable);
+ }
+ ''')
+@@ -195,14 +195,14 @@ UINT64 dyn_window(const void *map, size_t size, size_t stride, UINT64 fallback,
+         (0xE671D000, 0x190E3000),
+     ], [(hex(a), hex(b)) for a, b in got_ex]
+ 
+-    lib.dyn_window.argtypes = [ctypes.c_char_p, size_t, size_t, u64,
++    lib.dyn_window.argtypes = [ctypes.c_char_p, size_t, size_t, u64, u64, u64,
+                                ctypes.POINTER(u64), ctypes.POINTER(u64), ctypes.POINTER(u64)]
+     lib.dyn_window.restype = u64
+ 
+-    def run_dyn(descriptors, fallback=0x180000000):
++    def run_dyn(descriptors, fallback=0x180000000, block=0x200000, cap=0x400000000):
+         blob = pack(descriptors)
+         mn, mx, us = u64(0), u64(0), u64(0)
+-        sz = lib.dyn_window(blob, len(blob), STRIDE, fallback, ctypes.byref(mn), ctypes.byref(mx), ctypes.byref(us))
++        sz = lib.dyn_window(blob, len(blob), STRIDE, fallback, block, cap, ctypes.byref(mn), ctypes.byref(mx), ctypes.byref(us))
+         return sz, mn.value, mx.value, us.value
+ 
+     # 8 GiB sheng: 0x880000000..0x9F0000000 Conv + BS_DATA tail -> Wait: in sheng fixture BS_DATA is 0x9F0000000..0xA00000000!
+@@ -213,13 +213,20 @@ UINT64 dyn_window(const void *map, size_t size, size_t stride, UINT64 fallback,
+     # 16 GiB SM8550: 0x880000000..0xC00000000 -> 14 GiB (0x380000000)
+     sm8550_16g = [(FREE, 0x80000000, 0x80000000), (FREE, 0x880000000, 0x39D00000), (FREE, 0x8C0000000, 0x340000000)]
+     assert run_dyn(sm8550_16g) == (0x380000000, 0x880000000, 0xC00000000, 0x379D00000)
+-    # 24 GiB clamped to 16 GiB max parser bound (0x400000000)
++    # The default dynamic bound stays at 16 GiB.
+     sm8550_24g = [(FREE, 0x80000000, 0x80000000), (FREE, 0x880000000, 0x580000000)]
+     assert run_dyn(sm8550_24g)[0] == 0x400000000
++    # Test the 24 GiB sheng target at the loader's 32 MiB granularity.
++    guarded = [(FREE, 0x80000000, 0x80000000), (FREE, 0x880000000, 0x35B00000),
++               (FREE, 0x8C0000000, 0x540000000)]
++    assert run_dyn(guarded, block=0x2000000, cap=0x580000000) == (
++        0x580000000, 0x880000000, 0xE00000000, 0x575B00000)
++    assert run_dyn(guarded + [(FREE, 0xE00000000, 0x40000000)], block=0x2000000, cap=0x580000000)[0] == 0x580000000
++    assert run_dyn(sm8550_16g, block=0x2000000, cap=0x580000000)[0] == 0x380000000
+     # Low-bank-only / stray < 1 GiB high descriptor falls back to configured ADT size
+     assert run_dyn([(FREE, 0x80000000, 0x80000000)], 0x180000000)[0] == 0x180000000
+     assert run_dyn([(FREE, 0x80000000, 0x80000000), (FREE, 0x880000000, 0x20000000)], 0x180000000)[0] == 0x180000000
+     # Unaligned high bank top (e.g., trailing BS_DATA) aligns up to 2 MiB
+     assert run_dyn([(FREE, 0x880000000, 0x39D00000), (FREE, 0x8C0000000, 0x13FFE0000), (BS_DATA, 0x9FFFE0000, 0x20000)])[0] == 0x180000000
+ 
+-print('PASS: free memory outside the window + dynamic 8/12/16 GiB window sizing: sheng layout, clipping, overflow, 600 random maps')
++print('PASS: free memory outside the window + dynamic 8/12/16/24 GiB window sizing: sheng layout, clipping, overflow, 600 random maps')
+diff --git a/Test/window-size.c b/Test/window-size.c
+index 0a3cdc03583e543f0b70fe7db69c1a4c20d1c83e..923bf64ee7cb4e869f19ceb69bf9ecc67be5d9f0 100644
+--- a/Test/window-size.c
++++ b/Test/window-size.c
+@@ -4,6 +4,12 @@
+ int main(void) {
+  const unsigned long long yes[]={0x10000000ULL,0xe0000000ULL,0x100000000ULL,0x130000000ULL,0x200000000ULL,0x280000000ULL,0x380000000ULL,0x400000000ULL};
+  const unsigned long long no[]={0,0xfffffffULL,0x10000001ULL,0x130001000ULL,0x400200000ULL,~0ULL};
++ assert(DarwinDynamicWindowSizeValid(DARWIN_DYNAMIC_WINDOW_MAX));
++ assert(!DarwinDynamicWindowSizeValid(DARWIN_DYNAMIC_WINDOW_MAX + 0x200000ULL));
++ assert(!DarwinDynamicWindowSizeValid(0x10001000ULL));
++ assert(!DarwinDynamicWindowSizeValid(0));
++ assert(!DarwinWindowSizeValid(0x580000000ULL));
++ assert(DarwinDynamicWindowSizeValid(0x580000000ULL) == (DARWIN_DYNAMIC_WINDOW_MAX >= 0x580000000ULL));
+  for(unsigned i=0;i<sizeof(yes)/sizeof(yes[0]);++i)assert(DarwinWindowSizeValid(yes[i]));
+  for(unsigned i=0;i<sizeof(no)/sizeof(no[0]);++i)assert(!DarwinWindowSizeValid(no[i]));
+ }

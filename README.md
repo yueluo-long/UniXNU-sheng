@@ -1,3 +1,5 @@
+> **Experimental branch for one 24 GiB sheng layout.** The single-system flash instructions below are unsafe on this branch. Do not write to Android userdata. Use [the dual24 notes](dual24/README.md) for the exact geometry, tests and build requirements. Do not run the stock packaging workflows for this profile.
+
 # UniXNU sheng
 
 [中文](README.zh-CN.md)
