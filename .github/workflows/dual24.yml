@@ -2,6 +2,7 @@ name: sheng v1.0.1 dual24
 on:
   push:
     branches: [sheng-v101-dual24]
+    paths-ignore: ["porting.toml", "**/*.md", ".github/workflows/dual24.yml"]
   workflow_dispatch:
 permissions:
   contents: read
