@@ -32,14 +32,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: UniXNU/UniXNU
-          ref: e839161d2405ef2fcb4bea26ba72e6203aabc1bf
+          ref: 32f40716dffe7b051b6412dc8330e80bb00a63ca
           path: UniXNU
           persist-credentials: false
           submodules: recursive
       - uses: actions/checkout@v4
         with:
           repository: UniXNU/NativeMetal
-          ref: 6e484f522ef620d1fa93a58a32f3f27ea054b43e
+          ref: 19d7e705ad716b3659908a7bc2eb7536de0b65e0
           path: NativeMetal
           persist-credentials: false
       - uses: actions/checkout@v4

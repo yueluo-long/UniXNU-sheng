@@ -1,8 +1,7 @@
-name: sheng v1.0.1 dual24 arm64
+name: sheng dual24 A740 arm64 test
 on:
   push:
-    branches: [sheng-v101-dual24]
-    paths: [".github/workflows/dual24-arm.yml"]
+    branches: [dual24-a740-test-20261228]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   images:
-    if: github.ref == 'refs/heads/sheng-v101-dual24' && github.event.repository.private == false
+    if: github.repository == 'yueluo-long/UniXNU-sheng' && github.ref == 'refs/heads/dual24-a740-test-20261228' && github.event.repository.private == false
     runs-on: macos-26
     timeout-minutes: 340
     env:
@@ -32,14 +31,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: UniXNU/UniXNU
-          ref: e839161d2405ef2fcb4bea26ba72e6203aabc1bf
+          ref: 32f40716dffe7b051b6412dc8330e80bb00a63ca
           path: UniXNU
           persist-credentials: false
           submodules: recursive
       - uses: actions/checkout@v4
         with:
           repository: UniXNU/NativeMetal
-          ref: 6e484f522ef620d1fa93a58a32f3f27ea054b43e
+          ref: 19d7e705ad716b3659908a7bc2eb7536de0b65e0
           path: NativeMetal
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -71,7 +70,18 @@ jobs:
           echo "DEVELOPER_DIR=$XCODE_DEV" >> "$GITHUB_ENV"
           DEVELOPER_DIR="$XCODE_DEV" xcodebuild -version
           DEVELOPER_DIR="$XCODE_DEV" xcrun --sdk iphoneos --show-sdk-version
-      - name: Verify release pins and build storage test
+      - name: Align both NativeMetal checkouts with the selected revision
+        run: |
+          set -euo pipefail
+          want="$(git -C NativeMetal rev-parse HEAD)"
+          git -C UniXNU/drivers/NativeMetal fetch --no-tags --depth=1 "$GITHUB_WORKSPACE/NativeMetal" "$want"
+          git -C UniXNU/drivers/NativeMetal checkout --detach "$want"
+          test "$(git -C UniXNU/drivers/NativeMetal rev-parse HEAD)" = "$want"
+          # Keep a later submodule update from restoring the previous release.
+          git -C UniXNU update-index --cacheinfo "160000,$want,drivers/NativeMetal"
+          test "$(git -C UniXNU rev-parse :drivers/NativeMetal)" = "$want"
+          echo "NativeMetal $want"
+      - name: Verify source pins and build storage test
         run: |
           set -eu
           xcrun --sdk iphoneos --show-sdk-version
@@ -183,5 +193,5 @@ jobs:
           name: dual24-sealed-${{ github.run_id }}
           path: dual24.tar.gz.age
           compression-level: 0
-          retention-days: 1
+          retention-days: 3
           if-no-files-found: error

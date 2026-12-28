@@ -33,7 +33,7 @@ index 50e617993d8a35ccce6b51b92746f411faf83075..b7a3fb86d60af71ee89abc8ad47e11e2
 +
 +## sheng dual24
 +
-+The board-specific dual24 patch raises the dynamic window ceiling to 22 GiB. It excludes the gap from 0x8b5b00000 to 0x8c0000000 and caps the upper bank at 0xe00000000. The ADT fallback remains unchanged. This profile has host tests only.
++The board-specific dual24 patch sets the dynamic window ceiling to 21472 MiB. It excludes the gap from 0x8b5b00000 to 0x8c0000000 and caps the upper bank at 0xe00000000. The floor is 0x8c0000000 and the ADT fallback is 16 GiB. This profile has host tests only.
 diff --git a/docs/zh/drivers/darwin-boot.md b/docs/zh/drivers/darwin-boot.md
 index ddecc9707e6bd99fc2ce5ca5955817a6eab1169a..7585644d29f1f3321b8cd4fbfa228bc4dc90c3c9 100644
 --- a/docs/zh/drivers/darwin-boot.md
@@ -69,7 +69,7 @@ index 01d21b1a1fadc04c06a048b019288f132500b2ca..0998d6b2ef5b1989bd8fe1954006c96c
 +
 +## sheng dual24
 +
-+dual24 仅将动态窗口上限调整为 22 GiB，排除 0x8b5b00000 至 0x8c0000000 的空洞，并将上界限制为 0xe00000000。保留原 ADT 回退值，仅经过主机测试。
++dual24 仅将动态窗口上限调整为 21472 MiB，排除 0x8b5b00000 至 0x8c0000000 的空洞，并将上界限制为 0xe00000000。将 ADT 下界设为 0x8c0000000，回退值设为 16 GiB，仅经过主机测试。
 diff --git a/scripts/unixnu/userdata.py b/scripts/unixnu/userdata.py
 index 9a4f34a5ad46bc1e482acc34e85e7e3dd86f9c47..fba9edca881a7d3e630fc6167155d08aceffad83 100644
 --- a/scripts/unixnu/userdata.py
@@ -86,3 +86,27 @@ index 9a4f34a5ad46bc1e482acc34e85e7e3dd86f9c47..fba9edca881a7d3e630fc6167155d08a
 -    log(f'flash it yourself with: {data["flash_command"]}')
 +    log('dual24: dedicated unixnu root image. Do not write Android userdata.')
      return image
+diff --git a/scripts/unixnu/payload.py b/scripts/unixnu/payload.py
+--- a/scripts/unixnu/payload.py
++++ b/scripts/unixnu/payload.py
+@@ -265,7 +265,20 @@
+     config = (f'version = 1\n[boot]\ntimeout = {spec.get("timeout", 3)}\ndefault = "xnu"\n{ui_block}[kits]\nautoload = false\n{loader}'
+               f'[[entry]]\nid = "xnu"\ntitle = "{spec.get("title", "UniXNU")}"\ntype = "xnu"\npath = "Payloads/kernel.macho"\n{initrd}'
+               f'args = "{line}"\n')
++    # Dedicated sheng dual24 builds boot existing Data only.
+     install = spec.get('install')
++    if os.environ.get('SHENG_DUAL_BUILD') == 'dual24-patches':
++        if (spec.get('timeout') != -1 or not data or not addon
++                or 'data-persist=2' not in arguments or 'aks-data-identity=1' not in arguments
++                or 'vm_compression_limit=131072' not in arguments or 'vm_max_num_swap_files=2' not in arguments
++                or any(v.split('=', 1)[0] in ('data-reset', 'window-auto') for v in arguments)):
++            raise Error('unexpected dual24 menu or runtime inputs')
++        safe = ['vm_compression_limit=163840' if v == 'vm_compression_limit=131072' else v
++                for v in arguments if v != 'vm_max_num_swap_files=2']
++        fallback = check_args(safe + ['window-auto=0'])
++        config += (f'[[entry]]\nid = "safe16"\ntitle = "Boot (16 GiB fallback)"\n'
++                   f'type = "xnu"\npath = "Payloads/kernel.macho"\n{initrd}args = "{fallback}"\n')
++        install = None
+     if install:
+         if not data:
+             # A bring-up OS may have no seed yet: the entry still boots with the confirmation's arguments.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Validate and stage a single dedicated build for encrypted delivery."""
 from pathlib import Path
-import hashlib, json, os, shutil, struct, subprocess, sys
+import hashlib, json, os, shutil, struct, subprocess, sys, tomllib
 
 here=Path(__file__).resolve().parent
 root=here.parents[1]
@@ -36,6 +36,27 @@ payload_info=json.loads((out/'payload/payload.json').read_bytes())
 assert payload_info['kernel_sha256']==m['outputs']['kernel.macho']['sha256']
 assert payload_info['payload_sha256']==m['outputs']['payload.img']['sha256']
 assert payload_info['kernel_args']==m['kernel_command_line']
+assert payload_info['gpu_addon_sha256']
+def payload_file(name):
+    return subprocess.check_output(['mcopy','-i',str(dest/'payload.img'),'::/EFI/UniXNU/'+name,'-'],
+                                  env=dict(os.environ,MTOOLS_SKIP_CHECK='1'))
+menu=tomllib.loads(payload_file('unixnu.toml').decode('utf8'))
+assert menu['boot']==dict(default='xnu',timeout=-1)
+assert [v['id'] for v in menu['entry']]==['xnu','safe16','reset','shutdown']
+main,fallback=menu['entry'][:2]
+assert main['args']==m['kernel_command_line']
+assert 'vm_compression_limit=131072' in main['args'].split() and 'vm_max_num_swap_files=2' in main['args'].split()
+assert 'window-auto=0' in fallback['args'].split() and 'vm_compression_limit=163840' in fallback['args'].split()
+for v in [main,fallback]:
+    assert v['type']=='xnu' and len(v['args'])<=1000 and 'confirm' not in v
+    assert 'data-persist=2' in v['args'].split() and 'aks-data-identity=1' in v['args'].split()
+    assert 'data-reset' not in v['args'] and 'aks-data-identity=2' not in v['args']
+adt=payload_file('Payloads/kernel.macho.adt')
+assert hashlib.sha256(adt).hexdigest()==payload_info['adt_sha256']
+for name,value in [(b'darwinboot-memory-floor',0x8c0000000),(b'darwinboot-memory-size',0x400000000)]:
+    assert adt.count(struct.pack('<32sIQ',name,8,value))==1
+assert hashlib.sha256(payload_file('Payloads/kernel.macho.gpuaddon')).hexdigest()==payload_info['gpu_addon_sha256']
+print('Verified both Data-preserving entries, memory floor, fallback and embedded GPU addon.')
 copy(out/'payload/payload.json','payload.json')
 boot=dest/'boot-24gb.img'
 with boot.open('rb') as f: header=f.read(4096)
@@ -84,3 +105,6 @@ meta['partition_bytes']=meta.pop('userdata_bytes')
 copy(Path(os.environ['RUNNER_TEMP'])/'local-login.txt','local-login.txt')
 (dest/'SHA256SUMS').write_text(''.join(f'{sha(f)}  {f.name}\n' for f in sorted(dest.iterdir()) if f.is_file()))
 print('Verified image hashes, root windows, Data seed, partition and boot format.')
+for key in ['root_bytes','root_sha256','margin_bytes']:
+    print(key,p[key])
+print('NativeMetal',git('NativeMetal'),'GPU addon SHA256',payload_info['gpu_addon_sha256'])

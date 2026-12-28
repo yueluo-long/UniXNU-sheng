@@ -1,13 +1,22 @@
 {
-  "version": "v1.0.1",
-  "base": "9214e84fac52828652912210aa9cd185063a399b",
+  "version": "dual24-a740-20261228",
+  "base": "698dc1a5cccd17b966b98baf5c7697938208160d",
   "commits": {
-    "UniXNU": "e839161d2405ef2fcb4bea26ba72e6203aabc1bf",
-    "NativeMetal": "6e484f522ef620d1fa93a58a32f3f27ea054b43e",
+    "UniXNU": "32f40716dffe7b051b6412dc8330e80bb00a63ca",
+    "NativeMetal": "19d7e705ad716b3659908a7bc2eb7536de0b65e0",
     "uefi-sheng": "f8cd5789f33614fabee0901fbb512b050efbaa58",
     "device/drivers/ShengUfs": "d9cdb02ce0f9a601224612cbbc791dc71c101801",
     "UniXNU/drivers/DarwinBoot": "e27fa7b0708023282b7bc9850e2b913efe96b51c",
-    "UniXNU/drivers/RamBlock": "847e7207056bd9d2b93543b43cc272fdf6ebf57d"
+    "UniXNU/drivers/RamBlock": "847e7207056bd9d2b93543b43cc272fdf6ebf57d",
+    "UniXNU/drivers/NativeMetal": "19d7e705ad716b3659908a7bc2eb7536de0b65e0",
+    "device/drivers/Ath12kWifi": "73de387dd94181a11ce4146f1ae5b6904b4e7580",
+    "device/drivers/QcaBluetooth": "2e10ce0cb3282d24ba511dc3ac11b9d108ec2073",
+    "device/drivers/QcomCamera": "8d4d13150ff062154538525111593afec412b330",
+    "device/drivers/QcomDwc3": "7a21e1b48442ff8db3d055eef04764955649837f",
+    "device/drivers/QcomIris": "3944d594347d39c4723e6fb41ac37018483e13e5",
+    "device/drivers/ShengHidInput": "57ad33add7ec79c129c0c657307e009c2f09ff3a",
+    "device/drivers/ShengNovatekTouch": "3a7a0be1334fbebaea5081400e2d5481de4a26b4",
+    "device/drivers/ShengPreflight": "9cfc8d2c8d77f2008ba228fa6eff83d2c7ab7fd2"
   },
   "partition": "unixnu",
   "first_lba": 70203648,
@@ -17,5 +26,12 @@
   "data_gib": 665,
   "os_profile": "macos-27.3-26C5035r",
   "page_bytes": 16384,
-  "display_fix": "a1622b05998251b495c1bd7f4837340d0676bd72"
+  "display_fix": "a1622b05998251b495c1bd7f4837340d0676bd72",
+  "sm8550": "e595ea04228e89752c1081a75bdcdbc513c473d9",
+  "memory": {
+    "dynamic_max": "0x53e000000",
+    "floor": "0x8c0000000",
+    "fallback": "0x400000000",
+    "page_size": 16384
+  }
 }

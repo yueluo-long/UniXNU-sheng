@@ -1,21 +1,21 @@
-# sheng dual24
+# sheng dual24 A740 test
 
-Experimental downstream build of UniXNU-sheng v1.0.1, macOS 27.3 (26C5035r),
-NativeMetal, 16 KiB CPU and 4 KiB GPU pages. For one 24 GiB / 1 TB layout
-only. No hardware boot or installation is claimed.
+Dated source snapshot for one modified 24 GiB / 1 TB device, macOS 27.3
+(26C5035r), 16 KiB CPU and 4 KiB GPU pages. This build has no hardware
+verification. See profile.json for source revisions. The sheng merge includes
+#330 and #339, the core includes #452, and both copies of NativeMetal include
+#138, #144 and #145. The board also pins the updated Wi-Fi, camera, Iris,
+USB and SM8550 sources.
 
-This branch backports [the upstream display fix](https://github.com/UniXNU/UniXNU-sheng/commit/a1622b05998251b495c1bd7f4837340d0676bd72)
-and tests for the missing standby readiness symbol required by the v1.0.1
-GopFramebuffer pin. All companion revisions remain those of v1.0.1.
-
-Use only the dedicated workflows. The Intel workflow builds source updates.
-The macos-26 workflow runs on a change to dual24-arm.yml. Both use the same
-source and image configuration. Each checks every companion revision, applies
-the firmware, loader, UFS and packaging patches, and tests the real GPT parser
-and write checks with simulated sectors before compiling. Stock workflows do
-not apply these patches. Do not use the single-system flash instructions.
-This workflow never accesses a tablet, a recovery, Fastboot or a disk image
-from the owner.
+Use the dual24-arm.yml job on this test branch. It validates the selected
+revisions, applies the four downstream patches and tests the storage parser.
+It builds on macos-26 with a 21472 MiB dynamic window cap and a placement
+floor of 0x8c0000000. The manual menu provides Boot and a fixed 16 GiB
+fallback. Both use existing Data. The menu omits the erase action. A new
+seed is generated in CI, so compatibility with older Data must be verified
+separately before any boot. No installation or upgrade is performed.
+The Intel workflow remains out of scope. Avoid stock packaging workflows
+and single-system flash instructions.
 
 The GPT uses 4096-byte sectors. Android userdata is at 3094592..70203647.
 The only accepted root target is unixnu at 70203648..249357055, with Linux
@@ -46,4 +46,6 @@ userdata。固件按实测内存区间裁剪，跳过两段高位内存间的孤
 驱动核对主备分区表、独立分区及写入范围。每次构建都生成新的 Data 种子。
 本地重建根镜像后必须与本次云端生成的完整镜像哈希一致。
 
-保留 v1.0.1 基线和依赖，仅回移了上游 PR #339 的显示待机状态函数修复及测试。
+此分支只通过 dual24-arm.yml 构建。内存窗口下界为 0x8c0000000，
+上限 21472 MiB。手动菜单保留正常启动和 16 GiB 回退，移除初始化入口。
+测试包使用独立生成的种子。升级前需要单独核对既有 Data、身份和根镜像。

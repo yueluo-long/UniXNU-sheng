@@ -110,7 +110,7 @@ index 78868b485c05d8f430685f6fa093e220990f3c47..9f32ceaa0cdb7bf062ab629b091e9724
 +a first high bank of 859 MiB in the live FDT and 21 GiB above the gap.
 +Keep [0x8b5b00000, 0x8c0000000) out of
 +the allocator and stop at 0xe00000000. Use the matching DarwinBoot change
-+for a 22 GiB dynamic high-bank span. The ADT fallback stays at 6 GiB.
++for a 21472 MiB dynamic cap, a high-bank floor and a 16 GiB fallback.
 +The profile has host and emulation coverage only.
 +
  The vendor import tools retain module GUIDs, PE bytes, and binary DEPEX in
@@ -127,7 +127,7 @@ index 62771211fd3177d51d8827e64a95eb5a01081084..2baf32cb08261b79d3e0f274c7c3551f
 -!if $(SHENG_RAM_GB) == 16
 +!if $(SHENG_RAM_GB) == 24
 +  # The low 2 GiB bank stays outside the 22 GiB high-bank span.
-+  *_*_AARCH64_CC_FLAGS = -DSHENG_24GB_MEMORY_MAP=1 -DDARWIN_DYNAMIC_WINDOW_MAX=0x580000000ULL
++  *_*_AARCH64_CC_FLAGS = -DSHENG_24GB_MEMORY_MAP=1 -DDARWIN_DYNAMIC_WINDOW_MAX=0x53e000000ULL
 +!elseif $(SHENG_RAM_GB) == 16
    *_*_AARCH64_CC_FLAGS = -DSHENG_16GB_MEMORY_MAP=1
  !elseif $(SHENG_RAM_GB) == 12
