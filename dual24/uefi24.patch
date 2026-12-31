@@ -1,0 +1,140 @@
+diff --git a/Platforms/Xiaomi/shengPkg/Library/MemoryMapLib/MemoryMapLib.c b/Platforms/Xiaomi/shengPkg/Library/MemoryMapLib/MemoryMapLib.c
+index df7e3b795276d939d2457c58fac5b20522f3af15..24b289d901572f5b07149dc56a946e6b28e00238 100644
+--- a/Platforms/Xiaomi/shengPkg/Library/MemoryMapLib/MemoryMapLib.c
++++ b/Platforms/Xiaomi/shengPkg/Library/MemoryMapLib/MemoryMapLib.c
+@@ -7,15 +7,24 @@
+ #include <Library/FdtLib.h>
+ #include "ShengMemoryMap.h"
+ 
+-#if defined(SHENG_12GB_MEMORY_MAP) && defined(SHENG_16GB_MEMORY_MAP)
+-#error "Select only one of SHENG_12GB_MEMORY_MAP or SHENG_16GB_MEMORY_MAP"
++#if (defined(SHENG_8GB_MEMORY_MAP) + defined(SHENG_12GB_MEMORY_MAP) + defined(SHENG_16GB_MEMORY_MAP) + defined(SHENG_24GB_MEMORY_MAP)) > 1
++#error "Select only one sheng memory map"
+ #endif
+ 
+ // Per-SKU static fallback extents and hardware SEA hole ceilings matching SharkyWoA/UEFI-sheng:
+ //   8 GiB:  bank 1 low ends at 0x8BB300000, bank 1 high 5 GiB (0x8C0000000..0xA00000000), 0xE7CB0000 Conv
+ //   12 GiB: bank 1 low ends at 0x8B9D00000, bank 1 high 9 GiB (0x8C0000000..0xB00000000), 0xE7CB0000 Reserv
+ //   16 GiB: bank 1 low ends at 0x8B8700000, bank 1 high 13 GiB (0x8C0000000..0xC00000000), 0xE7CB0000 Reserv
+-#if defined(SHENG_16GB_MEMORY_MAP)
++// The 24 GiB recovery FDT and System RAM both end the first high run at
++// 0x8B5B00000. Keep the entire gap to 0x8C0000000, including the isolated
++// 30 MiB island, out of UEFI and the DarwinBoot allocation candidates.
++#if defined(SHENG_24GB_MEMORY_MAP)
++#define SHENG_BANK1_LOW_SIZE     0x35B00000ULL
++#define SHENG_BANK1_LOW_END      0x8B5B00000ULL
++#define SHENG_BANK1_HIGH_SIZE    0x540000000ULL
++#define SHENG_BANK1_HIGH_END     (0x8C0000000ULL + SHENG_BANK1_HIGH_SIZE)
++#define SHENG_RESERVE_E7CB_GAP   1
++#elif defined(SHENG_16GB_MEMORY_MAP)
+ #define SHENG_BANK1_LOW_SIZE     0x38700000ULL
+ #define SHENG_BANK1_LOW_END      0x8B8700000ULL
+ #define SHENG_BANK1_HIGH_SIZE    0x340000000ULL
+@@ -92,7 +101,7 @@ STATIC EFI_MEMORY_REGION_DESCRIPTOR gMemoryDescriptor[] = {
+   {"DRAM gap 0xCCF80000", 0xCCF80000, 0x07D80000, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+   {"DRAM gap 0xE7CB0000", 0xE7CB0000, 0x0BB50000, SHENG_E7CB_DESC},
+   {"HyperOS3 VM Reserved 0xF3800000", 0xF3800000, 0x0C000000, HobOnlyNoCacheSetting, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED_XN},
+-  // Second DRAM bank extents match the selected 8/12/16 GiB target (SHENG_RAM_GB).
++  // Second DRAM bank extents match the selected 8/12/16/24 GiB target (SHENG_RAM_GB).
+   {"DRAM bank 1 low", 0x880000000, SHENG_BANK1_LOW_SIZE, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+   {"DRAM bank 1 high", 0x8C0000000, SHENG_BANK1_HIGH_SIZE, AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK_XN},
+   {"IMEM Base", 0x14680000, 0x0002A000, NoHob, MMAP_IO, INITIALIZED, Conv, NS_DEVICE},
+@@ -316,14 +325,17 @@ ShengPrepareMemoryMap (IN CONST VOID *Fdt)
+     if (!ShengCut (Free, &FreeCount, Reserved[I])) { return; }
+   }
+   // Keep the ADSP fixed DMA buffer, hardware-locked carveouts (0xD4D00000..0xD8000000,
+-  // HyperOS 3 Gunyah VM 0xF3800000..0xFF800000, 12/16 GiB 0xE7CB0000..0xF3800000),
+-  // the per-SKU bank-1-low SEA ceiling (0x8BB3/0x8B9D/0x8B87..0x8C0000000), and both
++  // HyperOS 3 Gunyah VM 0xF3800000..0xFF800000, 12/16/24 GiB 0xE7CB0000..0xF3800000),
++  // the per-SKU bank-1-low SEA ceiling (0x8BB3/0x8B9D/0x8B87/0x8B5B..0x8C0000000), and both
+   // ABL handoff inputs strictly out of DXE/OS allocations.
+   if (!ShengCut (Free, &FreeCount, (SHENG_RAM_RANGE){0xd0000000ULL, 0xd0010000ULL}) ||
+       !ShengCut (Free, &FreeCount, (SHENG_RAM_RANGE){0xd4d00000ULL, 0xd8000000ULL}) ||
+       !ShengCut (Free, &FreeCount, (SHENG_RAM_RANGE){0xf3800000ULL, 0xff800000ULL}) ||
+ #if SHENG_RESERVE_E7CB_GAP
+       !ShengCut (Free, &FreeCount, (SHENG_RAM_RANGE){0xe7cb0000ULL, 0xf3800000ULL}) ||
++#endif
++#if defined(SHENG_24GB_MEMORY_MAP)
++      !ShengCut (Free, &FreeCount, (SHENG_RAM_RANGE){SHENG_BANK1_HIGH_END, 0x1000000000ULL}) ||
+ #endif
+       !ShengCut (Free, &FreeCount, (SHENG_RAM_RANGE){SHENG_BANK1_LOW_END, 0x8c0000000ULL}) ||
+       (UINT64)(UINTN)Fdt > MAX_UINT64 - Total - SHENG_PAGE_MASK) { return; }
+diff --git a/Platforms/Xiaomi/shengPkg/Library/MemoryMapLib/Test/test_memory_map.py b/Platforms/Xiaomi/shengPkg/Library/MemoryMapLib/Test/test_memory_map.py
+index b42e21f63eef01f91934b80cb6862a1517c5fdfc..44aa17ca1ba9133c3afe2c2c3f9982b46e3e1e5a 100644
+--- a/Platforms/Xiaomi/shengPkg/Library/MemoryMapLib/Test/test_memory_map.py
++++ b/Platforms/Xiaomi/shengPkg/Library/MemoryMapLib/Test/test_memory_map.py
+@@ -411,6 +411,7 @@ def main():
+             ('8gb', ('-DSHENG_8GB_MEMORY_MAP=1',), 0x3B300000, 0x140000000, CONV),
+             ('12gb', ('-DSHENG_12GB_MEMORY_MAP=1',), 0x39D00000, 0x240000000, RESERV),
+             ('16gb', ('-DSHENG_16GB_MEMORY_MAP=1',), 0x38700000, 0x340000000, RESERV),
++            ('24gb', ('-DSHENG_24GB_MEMORY_MAP=1',), 0x35B00000, 0x540000000, RESERV),
+         ]:
+             with tempfile.TemporaryDirectory() as td_sku:
+                 lib_sku = compile_host(Path(td_sku), extra_cflags=cflags)
+@@ -472,7 +473,25 @@ def main():
+             fdt_16g_res = [d for d in descs_16g if d.Address == fdt_addr and d.Address + d.Length == fdt_16g_end and d.MemoryType == RESERV]
+             assert len(fdt_16g_res) == 1, fdt_16g_res
+ 
+-        print(f'PASS: ShengPrepareMemoryMap 8/12/16 GiB targets: count={len(descs1)}/128, '
++        # 24 GiB: both a clipped ABL table and an inflated table must keep the
++        # high-bank guard, the firmware carveouts, and the end of block 447.
++        with tempfile.TemporaryDirectory() as td_24:
++            lib_24 = compile_host(Path(td_24), extra_cflags=('-DSHENG_24GB_MEMORY_MAP=1',))
++            for before, top in [(0x35B00000, 0xE00000000), (0x40000000, 0xE80000000),
++                                (0x28000000, 0xD00000000)]:
++                banks = [(0x80000000, 0x80000000), (0x880000000, before),
++                         (0x8C0000000, top - 0x8C0000000)]
++                carve = demura_res + [('test@c10000000', [(0xC10000000, 0x200000)], 'okay')]
++                fdt24 = build_fdt(banks, carve, [(0xC20000000, 0x400000)], 0xAA000000, 0xAEB00000, ddr_size=24)
++                descs = run_case(lib_24, fdt_addr, fdt24)
++                assert len(descs) < 128
++                end_fdt = (fdt_addr + len(fdt24) + 0xFFF) & ~0xFFF
++                runs = sorted((d.Address, d.Address + d.Length) for d in descs
++                              if d.Address >= 0x880000000 and d.MemoryType == CONV)
++                assert runs == [(0x880000000, 0x880000000 + min(before, 0x35B00000)),
++                                (0x8C0000000, fdt_addr), (end_fdt, 0xC10000000),
++                                (0xC10200000, 0xC20000000), (0xC20400000, min(top, 0xE00000000))], runs
++        print(f'PASS: ShengPrepareMemoryMap 8/12/16/24 GiB targets: count={len(descs1)}/128, '
+               f'reclaimed={reclaimed_mib:.2f} MiB Conv, HyperOS3/SKU cuts + Inputs[0..1] + ABL reserved + UEFI FD + GOP strictly preserved')
+ 
+ 
+diff --git a/Platforms/Xiaomi/shengPkg/PORTING.md b/Platforms/Xiaomi/shengPkg/PORTING.md
+index 78868b485c05d8f430685f6fa093e220990f3c47..9f32ceaa0cdb7bf062ab629b091e972496c2c1c3 100644
+--- a/Platforms/Xiaomi/shengPkg/PORTING.md
++++ b/Platforms/Xiaomi/shengPkg/PORTING.md
+@@ -23,6 +23,13 @@ the 30 MiB extent at `0x8bb500000` when ABL supplies it. The modem carveout
+ is released only when ABL marks it disabled. Check the firmware map and
+ XNU's adopted page count after boot.
+ 
++The experimental `SHENG_RAM_GB=24` profile targets a modified sheng with
++a first high bank of 859 MiB in the live FDT and 21 GiB above the gap.
++Keep [0x8b5b00000, 0x8c0000000) out of
++the allocator and stop at 0xe00000000. Use the matching DarwinBoot change
++for a 21472 MiB dynamic cap, a high-bank floor and a 16 GiB fallback.
++The profile has host and emulation coverage only.
++
+ The vendor import tools retain module GUIDs, PE bytes, and binary DEPEX in
+ local firmware inputs. Select firmware inputs using the device configuration.
+ 
+diff --git a/Platforms/Xiaomi/shengPkg/sheng.dsc b/Platforms/Xiaomi/shengPkg/sheng.dsc
+index 62771211fd3177d51d8827e64a95eb5a01081084..2baf32cb08261b79d3e0f274c7c3551f029ffc11 100644
+--- a/Platforms/Xiaomi/shengPkg/sheng.dsc
++++ b/Platforms/Xiaomi/shengPkg/sheng.dsc
+@@ -139,12 +139,15 @@
+   FdtLib|MdePkg/Library/BaseFdtLib/BaseFdtLib.inf
+ 
+ [BuildOptions]
+-!if $(SHENG_RAM_GB) == 16
++!if $(SHENG_RAM_GB) == 24
++  # The low 2 GiB bank stays outside the 22 GiB high-bank span.
++  *_*_AARCH64_CC_FLAGS = -DSHENG_24GB_MEMORY_MAP=1 -DDARWIN_DYNAMIC_WINDOW_MAX=0x53e000000ULL
++!elseif $(SHENG_RAM_GB) == 16
+   *_*_AARCH64_CC_FLAGS = -DSHENG_16GB_MEMORY_MAP=1
+ !elseif $(SHENG_RAM_GB) == 12
+   *_*_AARCH64_CC_FLAGS = -DSHENG_12GB_MEMORY_MAP=1
+ !elseif $(SHENG_RAM_GB) == 8
+   *_*_AARCH64_CC_FLAGS = -DSHENG_8GB_MEMORY_MAP=1
+ !else
+-  !error SHENG_RAM_GB must be 8, 12, or 16
++  !error SHENG_RAM_GB must be 8, 12, 16, or 24
+ !endif

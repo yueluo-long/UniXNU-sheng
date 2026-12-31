@@ -1,3 +1,5 @@
+> **Test branch for a single 24 GiB sheng device.** The stock flash steps below can erase Android. See [the dual24 profile](dual24/README.md) before using this source. Never target userdata.
+
 # UniXNU sheng
 
 [中文](README.zh-CN.md)

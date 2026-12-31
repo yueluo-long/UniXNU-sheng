@@ -1,3 +1,5 @@
+> **仅适用于本机 24 GiB 定制布局。** 下方单系统刷写步骤可能擦除安卓数据。请先查看[双系统配置](dual24/README.md)，禁止将根镜像写入 userdata。
+
 # UniXNU sheng
 
 [English](README.md)

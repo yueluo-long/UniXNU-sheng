@@ -4,7 +4,7 @@
 
 [companion.unixnu]
 repository = "UniXNU/UniXNU"
-commit = "114d5fa7cfd0a8108a5c40e95dea0fd6c6aa1197"
+commit = "ae0b6c4f0b57503eeafd2d796ca98abb81c5342a"
 
 [companion.nativemetal]
 repository = "UniXNU/NativeMetal"

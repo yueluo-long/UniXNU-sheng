@@ -1,0 +1,112 @@
+diff --git a/docs/drivers/darwin-boot.md b/docs/drivers/darwin-boot.md
+index 912b064e3b83f8ab2dfda8e508a1c15a5bb72a6e..1a95129c84a742d1eeb5d79aa4a5c47f46c86ccc 100644
+--- a/docs/drivers/darwin-boot.md
++++ b/docs/drivers/darwin-boot.md
+@@ -22,3 +22,7 @@ The source storage runtime also accepts `kernel.macho.vroot`, a separate signed
+ policy bundle passed through `/chosen/memory-map/RootPolicies`. Firmware checks
+ the envelope; the kernel verifies each signature and hash table against its
+ compiled owner anchor. The new sidecar path remains untested.
++
++## sheng dual24
++
++The optional sheng dual24 profile raises the dynamic limit only for a 24 GiB firmware build and still excludes every reported hole.
+diff --git a/docs/drivers/sheng-ufs.md b/docs/drivers/sheng-ufs.md
+index 71360ddbbe55fb174551afcd3356674a43efe782..34793a22e5bb0c5f36a7afc2c28d80c626e74bb5 100644
+--- a/docs/drivers/sheng-ufs.md
++++ b/docs/drivers/sheng-ufs.md
+@@ -57,3 +57,7 @@ The WCN7850 DMA window maps 128 MiB at IOVA 0x10000000 using 64 two-MiB
+ blocks in its own SMMU context bank. Device checks reach Wi-Fi interface
+ readiness and traffic with zero DMA allocation failures. The board fixture
+ `scripts/check-wifi-dma.py` checks capacity and allocation boundaries.
++
++## sheng dual24
++
++The experimental sheng dual24 profile requires the dedicated unixnu GPT entry and validates both GPT copies. No fallback to Android userdata is allowed.
+diff --git a/docs/porting/uefi-firmware.md b/docs/porting/uefi-firmware.md
+index 50e617993d8a35ccce6b51b92746f411faf83075..b7a3fb86d60af71ee89abc8ad47e11e29bfe54cf 100644
+--- a/docs/porting/uefi-firmware.md
++++ b/docs/porting/uefi-firmware.md
+@@ -302,3 +302,7 @@ See [Develop a driver](/porting/driver-development#uefi-driver) for the load opt
+ - [Device tree](/porting/device-tree)
+ - [Bring-up order](/porting/bring-up)
+ - [Develop a driver](/porting/driver-development)
++
++## sheng dual24
++
++The board-specific dual24 patch sets the dynamic window ceiling to 21472 MiB. It excludes the gap from 0x8b5b00000 to 0x8c0000000 and caps the upper bank at 0xe00000000. The floor is 0x8c0000000 and the ADT fallback is 16 GiB. This profile has host tests only.
+diff --git a/docs/zh/drivers/darwin-boot.md b/docs/zh/drivers/darwin-boot.md
+index ddecc9707e6bd99fc2ce5ca5955817a6eab1169a..7585644d29f1f3321b8cd4fbfa228bc4dc90c3c9 100644
+--- a/docs/zh/drivers/darwin-boot.md
++++ b/docs/zh/drivers/darwin-boot.md
+@@ -20,3 +20,7 @@ UEFI 启动加载器。安装 loader 协议，把内核、ADT、trust cache 和
+ 在目标固件 DSC/FDF 中加入 DarwinBoot INF，从 UniXNU 执行 `./unixnu build firmware`。按[固件集成](/zh/porting/uefi-firmware#required-integration)操作，选择 XNU 启动项前确认加载器协议。
+ 
+ 新增可选 `kernel.macho.vroot` 侧文件，通过 `/chosen/memory-map/RootPolicies` 传递签名根策略。固件检查封装，内核以编入的独立公钥验证每份签名和哈希表；它与 Data RAMDisk 分开。此新增交接尚未构建或运行。
++
++## sheng dual24
++
++仅在 sheng dual24 的 24 GiB 固件构建中提高动态上限，继续排除内存空洞。
+diff --git a/docs/zh/drivers/sheng-ufs.md b/docs/zh/drivers/sheng-ufs.md
+index d4c1b842da4b8c39791229272d1f1f9858cdd581..9b5ee32e9d26f43142b69d2a99c6e98679133659 100644
+--- a/docs/zh/drivers/sheng-ufs.md
++++ b/docs/zh/drivers/sheng-ufs.md
+@@ -43,3 +43,7 @@ WCN7850 DMA 窗口为 128 MiB，IOVA 从 0x10000000 起，使用独立
+ SMMU 上下文中的 64 个 2 MiB 块。设备验证已达到 Wi-Fi 接口就绪和
+ 网络传输，DMA 分配失败为零；板级 `scripts/check-wifi-dma.py` 检查
+ 容量和分配边界。
++
++## sheng dual24
++
++实验性 sheng dual24 版本要求独立 unixnu 分区，核对两份 GPT，不允许回退到安卓 userdata。
+diff --git a/docs/zh/porting/uefi-firmware.md b/docs/zh/porting/uefi-firmware.md
+index 01d21b1a1fadc04c06a048b019288f132500b2ca..0998d6b2ef5b1989bd8fe1954006c96ca80c13af 100644
+--- a/docs/zh/porting/uefi-firmware.md
++++ b/docs/zh/porting/uefi-firmware.md
+@@ -298,3 +298,7 @@ load options 见[开发驱动](/zh/porting/driver-development#uefi-driver)。
+ - [设备树](/zh/porting/device-tree)
+ - [bring-up 顺序](/zh/porting/bring-up)
+ - [开发驱动](/zh/porting/driver-development)
++
++## sheng dual24
++
++dual24 仅将动态窗口上限调整为 21472 MiB，排除 0x8b5b00000 至 0x8c0000000 的空洞，并将上界限制为 0xe00000000。将 ADT 下界设为 0x8c0000000，回退值设为 16 GiB，仅经过主机测试。
+diff --git a/scripts/unixnu/userdata.py b/scripts/unixnu/userdata.py
+index 9a4f34a5ad46bc1e482acc34e85e7e3dd86f9c47..fba9edca881a7d3e630fc6167155d08aceffad83 100644
+--- a/scripts/unixnu/userdata.py
++++ b/scripts/unixnu/userdata.py
+@@ -177,9 +177,9 @@ def build(ctx, dry_run=False):
+     data = {'image_bytes': total, 'image_sha256': sha256_file(image), 'manifest_sha256': hashlib.sha256(bytes(header)).hexdigest(),
+             'windows': [{'name': n, 'offset': o, 'size': s, 'sha256': d.hex()} for n, o, s, d in entries],
+             'objects': [{'name': n, 'offset': o, 'size': s, 'sha256': d.hex()} for n, o, s, d in object_entries],
+-            'userdata_bytes': capacity, 'flash_command': f'fastboot flash userdata {image}',
++            'userdata_bytes': capacity, 'partition': 'unixnu', 'first_lba': spec['first_lba'], 'last_lba': spec['last_lba'],
+             'source': 'remote' if source.remote else 'local', 'hardware_tested': False}
+     report.write_text(json.dumps(data, indent=2) + '\n')
+     log(f'userdata: {image}')
+-    log(f'flash it yourself with: {data["flash_command"]}')
++    log('dual24: dedicated unixnu root image. Do not write Android userdata.')
+     return image
+diff --git a/scripts/unixnu/payload.py b/scripts/unixnu/payload.py
+--- a/scripts/unixnu/payload.py
++++ b/scripts/unixnu/payload.py
+@@ -265,7 +265,20 @@
+     config = (f'version = 1\n[boot]\ntimeout = {spec.get("timeout", 3)}\ndefault = "xnu"\n{ui_block}[kits]\nautoload = false\n{loader}'
+               f'[[entry]]\nid = "xnu"\ntitle = "{spec.get("title", "UniXNU")}"\ntype = "xnu"\npath = "Payloads/kernel.macho"\n{initrd}'
+               f'args = "{line}"\n')
++    # Dedicated sheng dual24 builds boot existing Data only.
+     install = spec.get('install')
++    if os.environ.get('SHENG_DUAL_BUILD') == 'dual24-patches':
++        if (spec.get('timeout') != -1 or not data or not addon
++                or 'data-persist=2' not in arguments or 'aks-data-identity=1' not in arguments
++                or 'vm_compression_limit=131072' not in arguments or 'vm_max_num_swap_files=2' not in arguments
++                or any(v.split('=', 1)[0] in ('data-reset', 'window-auto') for v in arguments)):
++            raise Error('unexpected dual24 menu or runtime inputs')
++        safe = ['vm_compression_limit=163840' if v == 'vm_compression_limit=131072' else v
++                for v in arguments if v != 'vm_max_num_swap_files=2']
++        fallback = check_args(safe + ['window-auto=0'])
++        config += (f'[[entry]]\nid = "safe16"\ntitle = "Boot (16 GiB fallback)"\n'
++                   f'type = "xnu"\npath = "Payloads/kernel.macho"\n{initrd}args = "{fallback}"\n')
++        install = None
+     if install:
+         if not data:
+             # A bring-up OS may have no seed yet: the entry still boots with the confirmation's arguments.
